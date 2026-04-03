@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Akıllı Trafik Analiz Sistemi</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <style>
+        /* ═══════════════════════════════════════════════════════
+           DESIGN TOKENS
+           ═══════════════════════════════════════════════════════ */
+        :root {
+            --navy:       #0f172a;
+            --navy-light: #1e293b;
+            --bg:         #f1f5f9;
+            --card:       #ffffff;
+            --text:       #334155;
+            --text-muted: #64748b;
+            --green:      #10b981;
+            --green-bg:   rgba(16,185,129,.12);
+            --yellow:     #f59e0b;
+            --yellow-bg:  rgba(245,158,11,.15);
+            --red:        #ef4444;
+            --red-bg:     rgba(239,68,68,.12);
+            --blue:       #3b82f6;
+            --chart-car:  #3b82f6;
+            --chart-moto: #22c55e;
+            --chart-bus:  #eab308;
+            --chart-truck:#ef4444;
+            --shadow:     0 1px 3px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04);
+            --shadow-lg:  0 10px 15px -3px rgba(0,0,0,.06), 0 4px 6px -4px rgba(0,0,0,.04);
+            --radius:     14px;
+        }
+
+        body.dark-mode {
+            --bg:         #020617;
+            --card:       #0f172a;
+            --text:       #f8fafc;
+            --text-muted: #94a3b8;
+            --navy:       #f8fafc;
+            --shadow:     0 1px 3px rgba(0,0,0,.5);
+            --shadow-lg:  0 10px 15px -3px rgba(0,0,0,.5);
+        }
+        body.dark-mode .header { background: #000; border-bottom: 1px solid rgba(255,255,255,0.1); }
+        body.dark-mode .stat-card, body.dark-mode .panel-card, body.dark-mode .video-card, body.dark-mode .bottom-card {
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+
+        /* ═══════════════════════════════════════════════════════
+           RESET & BASE
+           ═══════════════════════════════════════════════════════ */
+        *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+        }
+
+        /* ═══════════════════════════════════════════════════════
+           HEADER
+           ═══════════════════════════════════════════════════════ */
+        .header {
+            background: var(--navy);
+            padding: 1.25rem 2rem;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+        .header-icon {
+            width: 36px; height: 36px;
+            background: var(--blue);
+            border-radius: 10px;
+            display: grid; place-items: center;
+        }
+        .header-icon svg { width:20px; height:20px; fill:#fff; }
+        .header h1 {
+            color: #fff;
+            font-size: 1.35rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+        }
+        .header-badge {
+            margin-left: auto;
+            background: rgba(255,255,255,.1);
+            color: rgba(255,255,255,.7);
+            font-size: .75rem;
+            font-weight: 500;
+            padding: .35rem .75rem;
+            border-radius: 999px;
+        }
+
+        /* ═══════════════════════════════════════════════════════
+           SYSTEM STATUS BAR
+           ═══════════════════════════════════════════════════════ */
+        .system-status-bar {
+            background: var(--navy-light);
+            color: rgba(255,255,255,0.8);
+            display: flex;
+            justify-content: center;
+            gap: 2rem;
+            padding: 0.5rem 1rem;
+            font-size: 0.85rem;
+        }
+        body.dark-mode .system-status-bar { background: #000; border-bottom: 1px solid rgba(255,255,255,0.05); }
+        .sys-item { display: flex; align-items: center; gap: 0.5rem; }
+        .sys-item strong { color: #fff; font-family: monospace; font-size: 0.95rem; }
+
+        /* ═══════════════════════════════════════════════════════
+           LAYOUT
+           ═══════════════════════════════════════════════════════ */
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 1.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+
+        /* ═══════════════════════════════════════════════════════
+           TOP STAT CARDS
+           ═══════════════════════════════════════════════════════ */
+        .stats-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+            gap: 1.25rem;
+        }
+        
+        /* Dual charts container */
+        .charts-wrapper {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;
+        }
+        .stat-card {
+            background: var(--card);
+            border-radius: var(--radius);
+            padding: 1.35rem 1.5rem;
+            box-shadow: var(--shadow);
+            display: flex;
+            flex-direction: column;
+            gap: .5rem;
+            transition: transform .2s, box-shadow .2s;
+            border: 1px solid rgba(0,0,0,.04);
+        }
+        .stat-card:hover {
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-lg);
+        }
+        .stat-label {
+            font-size: .78rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: .06em;
+            color: var(--navy);
+            opacity: .6;
+        }
+        .stat-value {
+            font-size: 2.2rem;
+            font-weight: 800;
+            color: var(--navy);
+            line-height: 1;
+        }
+        /* Traffic status badge */
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: .4rem .9rem;
+            border-radius: 999px;
+            font-size: .85rem;
+            font-weight: 600;
+            width: fit-content;
+        }
+        .badge-dot {
+            width: 8px; height: 8px;
+            border-radius: 50%;
+        }
+        .badge-normal  { background:var(--green-bg); color:var(--green); }
+        .badge-normal .badge-dot { background:var(--green); }
+        .badge-medium  { background:var(--yellow-bg); color:var(--yellow); }
+        .badge-medium .badge-dot { background:var(--yellow); }
+        .badge-busy    { background:var(--red-bg);   color:var(--red);   }
+        .badge-busy .badge-dot   { background:var(--red);   }
+
+        /* Toast Alert System */
+        .toast-container {
+            position: fixed; top: 20px; right: 20px;
+            display: flex; flex-direction: column; gap: 10px; z-index: 9999;
+        }
+        .toast {
+            background: #fff; border-left: 4px solid var(--red);
+            box-shadow: var(--shadow-lg); border-radius: 6px;
+            padding: 1rem 1.5rem; display: flex; align-items: center; gap: 12px;
+            animation: slideIn 0.3s ease-out forwards; color: var(--navy); font-weight: 600;
+        }
+        @keyframes slideIn { from { transform: translateX(100%); opacity:0; } to { transform: translateX(0); opacity:1; } }
+        @keyframes fadeOut { to { opacity: 0; transform: translateX(100%); } }
+
+        /* ═══════════════════════════════════════════════════════
+           MIDDLE: VIDEO + RIGHT PANEL
+           ═══════════════════════════════════════════════════════ */
+        .middle {
+            display: grid;
+            grid-template-columns: 5fr 3fr;
+            gap: 1.5rem;
+        }
+
+        /* Video Card */
+        .video-card {
+            background: var(--card);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            overflow: hidden;
+            border: 1px solid rgba(0,0,0,.04);
+            display: flex;
+            flex-direction: column;
+        }
+        .card-header {
+            padding: 1rem 1.25rem;
+            display: flex;
+            align-items: center;
+            gap: .5rem;
+            border-bottom: 1px solid rgba(0,0,0,.06);
+        }
+        
+        .events-list {
+            max-height: 250px;
+            overflow-y: auto;
+            padding: 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+        }
+        .event-item {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 0.75rem; background: rgba(0,0,0,0.03);
+            border-radius: 8px; border-left: 4px solid var(--blue);
+            font-size: 0.85rem;
+        }
+        body.dark-mode .event-item { background: rgba(255,255,255,0.04); }
+        .event-item.status-KAZA { border-left-color: var(--red); }
+        .event-item.status-HIZ { border-left-color: var(--yellow); }
+        
+        .event-details { display: flex; flex-direction: column; gap: 4px; }
+        .event-plate { 
+            font-weight: 700; background: #fdfdfd; color: #1e293b; 
+            padding: 2px 8px; border: 1px solid #cbd5e1; border-radius: 4px; 
+            font-family: monospace; font-size: 0.95rem; margin-top: 2px;
+        }
+        .event-time { font-size: 0.75rem; color: var(--text-muted); }
+        .card-header h2 {
+            font-size: 1rem;
+            font-weight: 700;
+            color: var(--navy);
+        }
+        .live-dot {
+            width: 10px; height: 10px;
+            background: var(--red);
+            border-radius: 50%;
+            animation: pulse-dot 1.5s ease-in-out infinite;
+        }
+        @keyframes pulse-dot {
+            0%, 100% { opacity:1; transform:scale(1); }
+            50%      { opacity:.4; transform:scale(.85); }
+        }
+        .video-wrapper {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #000;
+            min-height: 400px;
+        }
+        .video-wrapper img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+        
+        /* Control Panel */
+        .control-panel {
+            display: flex; gap: 10px; padding: 1rem 1.25rem;
+            background: rgba(0,0,0,0.02); border-top: 1px solid rgba(0,0,0,.06);
+            align-items: center; justify-content: space-between;
+        }
+        body.dark-mode .control-panel { background: rgba(255,255,255,0.02); border-color: rgba(255,255,255,0.05); }
+        
+        .control-group { display: flex; gap: 10px; flex-wrap: wrap; }
+        .btn-toggle {
+            padding: 8px 16px; border: 1px solid var(--blue);
+            background: transparent; color: var(--blue);
+            border-radius: 999px; font-weight: 600; font-size: 0.8rem;
+            cursor: pointer; transition: all 0.2s; font-family: inherit;
+        }
+        .btn-toggle.active { background: var(--blue); color: #fff; }
+        .btn-theme { border-color: var(--navy); color: var(--navy); }
+        body.dark-mode .btn-theme { border-color: #fff; color: #fff; }
+
+        /* Right Panel */
+        .right-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+        .panel-card {
+            background: var(--card);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            border: 1px solid rgba(0,0,0,.04);
+            overflow: hidden;
+        }
+        .panel-card .card-header {
+            border-bottom: 1px solid rgba(0,0,0,.06);
+        }
+        .panel-card .card-header h2 {
+            font-size: .95rem;
+        }
+
+        /* Detail stats 2x2 grid */
+        .detail-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1px;
+            background: rgba(0,0,0,.06);
+        }
+        .detail-item {
+            background: var(--card);
+            padding: 1.1rem 1rem;
+            text-align: center;
+        }
+        .detail-item-label {
+            font-size: .72rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: .05em;
+            color: var(--text-muted);
+            margin-bottom: .35rem;
+        }
+        .detail-item-value {
+            font-size: 1.75rem;
+            font-weight: 800;
+            color: var(--navy);
+        }
+        .detail-item-color {
+            display: inline-block;
+            width: 10px; height: 10px;
+            border-radius: 3px;
+            margin-right: 4px;
+            vertical-align: middle;
+            position: relative;
+            top: -1px;
+        }
+
+        /* Doughnut chart area */
+        .chart-area-sm {
+            padding: 1rem 1.25rem 1.25rem;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 220px;
+        }
+
+        /* ═══════════════════════════════════════════════════════
+           BOTTOM: LINE CHART
+           ═══════════════════════════════════════════════════════ */
+        .bottom-card {
+            background: var(--card);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            border: 1px solid rgba(0,0,0,.04);
+            overflow: hidden;
+        }
+        .chart-area-lg {
+            padding: 1rem 1.25rem 1.25rem;
+            height: 280px;
+        }
+
+        /* ═══════════════════════════════════════════════════════
+           RESPONSIVE
+           ═══════════════════════════════════════════════════════ */
+        @media (max-width: 1024px) {
+            .middle { grid-template-columns: 1fr; }
+            .stats-row { grid-template-columns: repeat(3, 1fr); }
+        }
+        @media (max-width: 768px) {
+            .stats-row { grid-template-columns: repeat(2, 1fr); }
+            .container { padding: 1rem; }
+        }
+        @media (max-width: 480px) {
+            .stats-row { grid-template-columns: 1fr; }
+            .header h1 { font-size: 1.1rem; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="toast-container" id="toast-bin"></div>
+
+<!-- ╔═══════════════════════════════════════════════════════════╗
+     ║  HEADER                                                  ║
+     ╚═══════════════════════════════════════════════════════════╝ -->
+<div class="header">
+    <div class="header-icon">
+        <svg viewBox="0 0 24 24"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.85 7h10.29l1.08 3.11H5.77L6.85 7zM19 17H5v-4.66l.12-.34h13.77l.11.34V17zm-12.5-2c.83 0 1.5-.67 1.5-1.5S7.33 12 6.5 12 5 12.67 5 13.5 5.67 15 6.5 15zm11 0c.83 0 1.5-.67 1.5-1.5s-.67-1.5-1.5-1.5-1.5.67-1.5 1.5.67 1.5 1.5 1.5z"/></svg>
+    </div>
+    <h1>Akıllı Trafik Analiz Sistemi</h1>
+    <span class="header-badge">● Canlı</span>
+</div>
+
+<!-- ╔═══════════════════════════════════════════════════════════╗
+     ║  SYSTEM STATUS BAR                                       ║
+     ╚═══════════════════════════════════════════════════════════╝ -->
+<div class="system-status-bar">
+    <div class="sys-item">
+        <span>⚡ Yapay Zeka (FPS):</span> <strong id="val-sys-fps">0.0</strong>
+    </div>
+    <div class="sys-item">
+        <span>💻 İşlemci (CPU):</span> <strong id="val-sys-cpu">%0.0</strong>
+    </div>
+    <div class="sys-item">
+        <span>🧠 Bellek (RAM):</span> <strong id="val-sys-ram">%0.0</strong>
+    </div>
+</div>
+
+<div class="container">
+
+    <!-- ═══════════════════════════════════════════════════════
+         1️⃣ TOP STAT CARDS
+         ═══════════════════════════════════════════════════════ -->
+    <div class="stats-row">
+        <div class="stat-card">
+            <span class="stat-label">Toplam Araç</span>
+            <span class="stat-value" id="val-total">0</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">Giren Araç</span>
+            <span class="stat-value" id="val-entry">0</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">Çıkan Araç</span>
+            <span class="stat-value" id="val-exit">0</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">Trafik Durumu</span>
+            <div class="badge badge-normal" id="val-status">
+                <span class="badge-dot"></span>
+                <span>Normal</span>
+            </div>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">Ort. Hız (km/h)</span>
+            <span class="stat-value" id="val-avg-speed">0.0</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">Max Hız (km/h)</span>
+            <span class="stat-value" id="val-max-speed">0.0</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">Min Hız (km/h)</span>
+            <span class="stat-value" id="val-min-speed">0.0</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">Akış Hızı (Araç/dk)</span>
+            <span class="stat-value" id="val-flow-rate">0</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">Tepe Yoğunluk (Peak)</span>
+            <span class="stat-value" id="val-peak">0</span>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         2️⃣ MIDDLE SECTION
+         ═══════════════════════════════════════════════════════ -->
+    <div class="middle">
+
+        <!-- SOL: CANLI VİDEO -->
+        <div class="video-card">
+            <div class="card-header">
+                <div class="live-dot"></div>
+                <h2>Canlı Görüntü</h2>
+            </div>
+            <div class="video-wrapper">
+                <img id="videoFeed" src="/video_feed" alt="Canlı Video Akışı">
+            </div>
+            
+            <div class="control-panel">
+                <div class="control-group">
+                    <button class="btn-toggle active" id="btn-heatmap" onclick="toggleSetting('heatmap', this)">🔥 Isı Haritası</button>
+                    <button class="btn-toggle active" id="btn-boxes" onclick="toggleSetting('boxes', this)">📦 Hedef Gizi</button>
+                    <button class="btn-toggle" id="btn-night" onclick="toggleSetting('night', this)">🌙 Gece Görüşü</button>
+                </div>
+                <div style="display:flex; gap:10px;">
+                    <button class="btn-toggle" style="border-color:var(--green); color:var(--green)" onclick="window.location.href='/download_report'">📥 Rapor (CSV)</button>
+                    <button class="btn-toggle btn-theme" onclick="document.body.classList.toggle('dark-mode')">🌓 Tema Değiştir</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- SAĞ: ANALİZ PANELİ -->
+        <div class="right-panel">
+
+            <!-- Canlı Analiz Verileri -->
+            <div class="panel-card">
+                <div class="card-header">
+                    <h2>Canlı Analiz Verileri</h2>
+                </div>
+                <div class="detail-grid">
+                    <div class="detail-item">
+                        <div class="detail-item-label"><span class="detail-item-color" style="background:var(--chart-car)"></span>Otomobil</div>
+                        <div class="detail-item-value" id="val-car">0</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-item-label"><span class="detail-item-color" style="background:var(--chart-moto)"></span>Motosiklet</div>
+                        <div class="detail-item-value" id="val-motorcycle">0</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-item-label"><span class="detail-item-color" style="background:var(--chart-bus)"></span>Otobüs</div>
+                        <div class="detail-item-value" id="val-bus">0</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-item-label"><span class="detail-item-color" style="background:var(--chart-truck)"></span>Kamyon</div>
+                        <div class="detail-item-value" id="val-truck">0</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Şerit Dağılımı -->
+            <div class="panel-card">
+                <div class="card-header">
+                    <h2>Şerit Kullanımı</h2>
+                </div>
+                <div class="detail-grid">
+                    <div class="detail-item">
+                        <div class="detail-item-label">Sol Şerit</div>
+                        <div class="detail-item-value" id="val-left-lane" style="color:var(--blue)">0</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-item-label">Sağ Şerit</div>
+                        <div class="detail-item-value" id="val-right-lane" style="color:var(--blue)">0</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Araç Tür Dağılımı (Doughnut) -->
+            <div class="panel-card">
+                <div class="card-header">
+                    <h2>Araç Tür Dağılımı</h2>
+                </div>
+                <div class="chart-area-sm">
+                    <canvas id="doughnutChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Son Geçen Araçlar -->
+            <div class="panel-card">
+                <div class="card-header">
+                    <h2>Son Olaylar & Geçişler</h2>
+                </div>
+                <div class="events-list" id="events-list">
+                    <div style="text-align:center; padding: 1rem; color: var(--text-muted);">Bekleniyor...</div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         3️⃣ BOTTOM: TRAFİK YOĞUNLUĞU GRAFİĞİ
+         ═══════════════════════════════════════════════════════ -->
+    <div class="charts-wrapper">
+        <div class="bottom-card">
+            <div class="card-header">
+                <h2>Trafik Yoğunluğu (Son 30 Saniye)</h2>
+            </div>
+            <div class="chart-area-lg">
+                <canvas id="lineChart"></canvas>
+            </div>
+        </div>
+        
+        <div class="bottom-card">
+            <div class="card-header">
+                <h2>Ortalama Hız Seyri (Son 30 Saniye)</h2>
+            </div>
+            <div class="chart-area-lg">
+                <canvas id="speedLineChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     JAVASCRIPT
+     ═══════════════════════════════════════════════════════════ -->
+<script>
+(function () {
+    "use strict";
+    
+    // Uygulamanın başlatıldığı (sayfanın açıldığı) anı kaydet
+    var PAGE_LOAD_TIME = new Date().getTime();
+
+    /* ── DOM REFERENCES ─────────────────────────────────── */
+    var elTotal      = document.getElementById("val-total");
+    var elEntry      = document.getElementById("val-entry");
+    var elExit       = document.getElementById("val-exit");
+    var elCar        = document.getElementById("val-car");
+    var elMotorcycle = document.getElementById("val-motorcycle");
+    var elBus        = document.getElementById("val-bus");
+    var elTruck      = document.getElementById("val-truck");
+    var elStatus     = document.getElementById("val-status");
+    
+    var elMinSpeed   = document.getElementById("val-min-speed");
+    var elFlowRate   = document.getElementById("val-flow-rate");
+    var elPeak       = document.getElementById("val-peak");
+    var elLeftLane   = document.getElementById("val-left-lane");
+    var elRightLane  = document.getElementById("val-right-lane");
+
+    var globalPeak   = 0;
+    var lastAlertTime = 0;
+
+    /* ── TOAST ALERTS ───────────────────────────────────── */
+    function showToast(message) {
+        var now = Date.now();
+        if (now - lastAlertTime < 5000) return; // Prevent spamming within 5 seconds
+        lastAlertTime = now;
+        
+        var tBin = document.getElementById("toast-bin");
+        var t = document.createElement("div");
+        t.className = "toast";
+        t.innerHTML = `⚠️ ${message}`;
+        tBin.appendChild(t);
+        
+        setTimeout(function() {
+            t.style.animation = "fadeOut 0.4s forwards";
+            setTimeout(function(){ t.remove(); }, 400);
+        }, 4000);
+    }
+    
+    /* ── UI KUMANDA AYARLARI ───────────────────────────── */
+    var uiSettings = { heatmap: true, boxes: true, night: false };
+    window.toggleSetting = function(key, btn) {
+        uiSettings[key] = !uiSettings[key];
+        btn.classList.toggle('active', uiSettings[key]);
+        fetch('/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(uiSettings)
+        });
+    };
+
+    /* ── DOUGHNUT CHART ─────────────────────────────────── */
+    var doughnutCtx = document.getElementById("doughnutChart").getContext("2d");
+    var doughnutChart = new Chart(doughnutCtx, {
+        type: "doughnut",
+        data: {
+            labels: ["Otomobil", "Motosiklet", "Otobüs", "Kamyon"],
+            datasets: [{
+                data: [0, 0, 0, 0],
+                backgroundColor: [
+                    "#3b82f6",   /* Car   → Mavi    */
+                    "#22c55e",   /* Moto  → Yeşil   */
+                    "#eab308",   /* Bus   → Sarı    */
+                    "#ef4444"    /* Truck → Kırmızı */
+                ],
+                borderWidth: 0,
+                hoverOffset: 6
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: "68%",
+            plugins: {
+                legend: {
+                    position: "bottom",
+                    labels: {
+                        font: { family: "Inter", size: 12, weight: "500" },
+                        usePointStyle: true,
+                        pointStyleWidth: 10,
+                        padding: 16
+                    }
+                },
+                tooltip: {
+                    titleFont: { family: "Inter" },
+                    bodyFont:  { family: "Inter" }
+                }
+            }
+        }
+    });
+
+    /* ── LINE CHART ─────────────────────────────────────── */
+    var lineCtx = document.getElementById("lineChart").getContext("2d");
+    var lineChart = new Chart(lineCtx, {
+        type: "line",
+        data: {
+            labels: [],
+            datasets: [{
+                label: "Araç / sn",
+                data: [],
+                borderColor: "#0f172a",
+                backgroundColor: "rgba(15,23,42,.06)",
+                borderWidth: 2.5,
+                fill: true,
+                tension: 0.35,
+                pointRadius: 3,
+                pointBackgroundColor: "#0f172a",
+                pointHoverRadius: 5
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    mode: "index",
+                    intersect: false,
+                    titleFont: { family: "Inter" },
+                    bodyFont:  { family: "Inter" }
+                }
+            },
+            scales: {
+                x: {
+                    grid: { display: false },
+                    ticks: {
+                        font: { family: "Inter", size: 11 },
+                        maxTicksLimit: 10,
+                        maxRotation: 0
+                    }
+                },
+                y: {
+                    beginAtZero: true,
+                    grid: { color: "rgba(0,0,0,.04)" },
+                    ticks: {
+                        font: { family: "Inter", size: 11 },
+                        stepSize: 1,
+                        precision: 0
+                    }
+                }
+            },
+            interaction: { mode: "nearest", axis: "x", intersect: false }
+        }
+    });
+
+    /* ── SPEED LINE CHART ───────────────────────────────── */
+    var speedCtx = document.getElementById("speedLineChart").getContext("2d");
+    var speedChart = new Chart(speedCtx, {
+        type: "line",
+        data: {
+            labels: [],
+            datasets: [{
+                label: "Hız (km/h)",
+                data: [],
+                borderColor: "#3b82f6",
+                backgroundColor: "rgba(59,130,246,.08)",
+                borderWidth: 2.5,
+                fill: true,
+                tension: 0.35,
+                pointRadius: 3,
+                pointBackgroundColor: "#3b82f6"
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                x: { grid: { display: false }, ticks: { font: { family: "Inter", size: 11 }, maxTicksLimit: 10 } },
+                y: { beginAtZero: true, grid: { color: "rgba(0,0,0,.04)" }, ticks: { font: { family: "Inter", size: 11 } } }
+            },
+            interaction: { mode: "nearest", axis: "x", intersect: false }
+        }
+    });
+
+    /* ── FETCH: /advanced_analytics ─────────────────────── */
+    function fetchAnalytics() {
+        fetch("/advanced_analytics")
+            .then(function (res) { return res.json(); })
+            .then(function (d) {
+                document.getElementById("val-avg-speed").textContent = d.avg_speed;
+                document.getElementById("val-max-speed").textContent = d.max_speed;
+                elMinSpeed.textContent = d.min_speed;
+                elFlowRate.textContent = d.flow_rate;
+                elLeftLane.textContent = d.left_lane;
+                elRightLane.textContent = d.right_lane;
+                
+                // System Metrics Update
+                var elSysFps = document.getElementById("val-sys-fps");
+                var elSysCpu = document.getElementById("val-sys-cpu");
+                var elSysRam = document.getElementById("val-sys-ram");
+                if (elSysFps) elSysFps.textContent = d.sys_fps;
+                if (elSysCpu) elSysCpu.textContent = "%" + d.sys_cpu;
+                if (elSysRam) elSysRam.textContent = "%" + d.sys_ram;
+                
+                // Speed graph update
+                if(Array.isArray(d.speed_history)) {
+                    var now = new Date();
+                    var lbs = [];
+                    for (var i = 0; i < d.speed_history.length; i++) {
+                        var t = new Date(now.getTime() - (d.speed_history.length - 1 - i) * 1000);
+                        lbs.push(String(t.getHours()).padStart(2,"0") + ":" + String(t.getMinutes()).padStart(2,"0") + ":" + String(t.getSeconds()).padStart(2,"0"));
+                    }
+                    speedChart.data.labels = lbs;
+                    speedChart.data.datasets[0].data = d.speed_history;
+                    speedChart.update("none");
+                }
+                
+                // Alert Checks
+                if (d.max_speed > 70) {
+                    showToast("Hız Limiti Aşıldı (" + d.max_speed + " km/h)!");
+                }
+                
+                // Stopped Vehicle check
+                if (d.stopped_alert) {
+                    showToast("KAZA / DURAN ARAÇ TESPİT EDİLDİ!");
+                }
+            })
+            .catch(function (err) {
+                console.error("Veri alınamadı (/advanced_analytics):", err);
+            });
+    }
+
+    /* ── FETCH: /recent_events ──────────────────────────── */
+    function fetchRecentEvents() {
+        fetch("/recent_events")
+            .then(res => res.json())
+            .then(data => {
+                var elList = document.getElementById("events-list");
+                if (!data || data.length === 0) {
+                    elList.innerHTML = '<div style="text-align:center; padding: 1rem; color: var(--text-muted);">Henüz geçiş yok</div>';
+                    return;
+                }
+                
+                elList.innerHTML = "";
+                data.forEach(function(ev) {
+                    var isAlarm = (ev.status === "KAZA" || ev.status === "HIZ IHLALI");
+                    var borderClass = "";
+                    if (ev.status === "KAZA") borderClass = "status-KAZA";
+                    else if (ev.status === "HIZ IHLALI") borderClass = "status-HIZ";
+                    
+                    var html = `
+                        <div class="event-item ${borderClass}">
+                            <div class="event-details">
+                                <strong style="color: ${isAlarm ? 'var(--red)' : 'inherit'}">${ev.type} ${isAlarm ? ' - ' + ev.status : ''}</strong>
+                                <span class="event-time">${ev.time} | Hız: ${ev.speed} km/h</span>
+                            </div>
+                            <div class="event-plate">${ev.plate}</div>
+                        </div>
+                    `;
+                    elList.insertAdjacentHTML("beforeend", html);
+                });
+            })
+            .catch(err => console.error("Event error:", err));
+    }
+
+    /* ── FETCH: /count ──────────────────────────────────── */
+    function fetchCounts() {
+        fetch("/count")
+            .then(function (res) { return res.json(); })
+            .then(function (d) {
+                /* Sayısal kartları güncelle */
+                elTotal.textContent      = (d.total      !== undefined && d.total      !== null) ? d.total      : 0;
+                elEntry.textContent      = (d.entry      !== undefined && d.entry      !== null) ? d.entry      : 0;
+                elExit.textContent       = (d.exit       !== undefined && d.exit       !== null) ? d.exit       : 0;
+                elCar.textContent        = (d.car        !== undefined && d.car        !== null) ? d.car        : 0;
+                elMotorcycle.textContent  = (d.motorcycle !== undefined && d.motorcycle !== null) ? d.motorcycle : 0;
+                elBus.textContent        = (d.bus        !== undefined && d.bus        !== null) ? d.bus        : 0;
+                elTruck.textContent      = (d.truck      !== undefined && d.truck      !== null) ? d.truck      : 0;
+
+                /* Doughnut chart güncelle */
+                var carVal   = parseInt(d.car)        || 0;
+                var motoVal  = parseInt(d.motorcycle) || 0;
+                var busVal   = parseInt(d.bus)        || 0;
+                var truckVal = parseInt(d.truck)      || 0;
+
+                doughnutChart.data.datasets[0].data = [carVal, motoVal, busVal, truckVal];
+                doughnutChart.update("none");
+
+                /* Status logic moved to fetchTrafficData for realistic behavior */
+            })
+            .catch(function (err) {
+                console.error("Veri alınamadı (/count):", err);
+            });
+    }
+
+    /* ── FETCH: /traffic_data ───────────────────────────── */
+    function fetchTrafficData() {
+        fetch("/traffic_data")
+            .then(function (res) { return res.json(); })
+            .then(function (data) {
+                /*
+                   Backend düz bir sayı dizisi döndürür: [0, 1, 3, 2, ...]
+                   Zaman etiketlerini kendimiz oluşturuyoruz.
+                */
+                if (!Array.isArray(data)) return;
+
+                var now = new Date();
+                var labels = [];
+                var sum30s = 0;
+                for (var i = 0; i < data.length; i++) {
+                    var t = new Date(now.getTime() - (data.length - 1 - i) * 1000);
+                    var h = String(t.getHours()).padStart(2, "0");
+                    var m = String(t.getMinutes()).padStart(2, "0");
+                    var s = String(t.getSeconds()).padStart(2, "0");
+                    labels.push(h + ":" + m + ":" + s);
+                    sum30s += data[i];
+                }
+
+                lineChart.data.labels = labels;
+                lineChart.data.datasets[0].data = data;
+                lineChart.update("none");
+                
+                /* ── 3 Seviyeli Trafik Durumu ve Peak ── */
+                if (sum30s > globalPeak) {
+                    globalPeak = sum30s;
+                    elPeak.textContent = globalPeak;
+                }
+                
+                // Strict 3-level rule as requested (sum30s corresponds to active vehicle density)
+                if (sum30s < 10) {
+                    elStatus.className = "badge badge-normal";
+                    elStatus.innerHTML = '<span class="badge-dot"></span><span>Düşük</span>';
+                } else if (sum30s >= 10 && sum30s <= 20) {
+                    elStatus.className = "badge badge-medium";
+                    elStatus.innerHTML = '<span class="badge-dot"></span><span>Orta</span>';
+                } else {
+                    elStatus.className = "badge badge-busy";
+                    elStatus.innerHTML = '<span class="badge-dot"></span><span>Yoğun</span>';
+                    showToast("Yoğun Trafik Uyarısı!");
+                }
+            })
+            .catch(function (err) {
+                speedChart.data.datasets[0].data = [];
+                speedChart.update("none");
+            });
+    }
+
+    /* ── BAŞLAT VE INTERVAL ─────────────────────────────── */
+    setInterval(fetchCounts, 1000);
+    setInterval(fetchTrafficData, 1000);
+    setInterval(fetchAnalytics, 1000);
+    setInterval(fetchRecentEvents, 1000);
+
+    fetchCounts();
+    fetchTrafficData();
+    fetchAnalytics();
+    fetchRecentEvents();
+
+})();
+</script>
+</body>
+</html>
